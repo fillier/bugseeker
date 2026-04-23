@@ -1,0 +1,717 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BugSeeker</title>
+  <style>
+    :root {
+      --bg: #1a1a2e;
+      --surface: #16213e;
+      --panel: #0f3460;
+      --accent: #e94560;
+      --accent2: #4ade80;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --cell-hidden: #1e3a5f;
+      --cell-hidden-hover: #254d7a;
+      --cell-revealed: #0d1f35;
+      --cell-border-light: #2d5a8a;
+      --cell-border-dark: #0a1628;
+      --shadow: 0 4px 24px rgba(0,0,0,0.4);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 24px 16px 48px;
+    }
+
+    h1 {
+      font-size: 2.4rem;
+      font-weight: 800;
+      letter-spacing: -0.5px;
+      margin-bottom: 4px;
+    }
+    h1 span { color: var(--accent); }
+
+    .tagline {
+      color: var(--muted);
+      font-size: 0.9rem;
+      margin-bottom: 24px;
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--panel);
+      border-radius: 16px;
+      padding: 20px 28px;
+      margin-bottom: 20px;
+      width: 100%;
+      max-width: 700px;
+      box-shadow: var(--shadow);
+    }
+
+    .controls-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .difficulty-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+
+    .diff-btn {
+      padding: 8px 18px;
+      border-radius: 8px;
+      border: 2px solid transparent;
+      background: var(--cell-hidden);
+      color: var(--text);
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .diff-btn:hover { background: var(--cell-hidden-hover); }
+    .diff-btn.active { border-color: var(--accent); color: var(--accent); }
+
+    .spacer { flex: 1; }
+
+    .stats { display: flex; gap: 20px; }
+
+    .stat { display: flex; flex-direction: column; align-items: center; }
+    .stat-label {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+    }
+    .stat-value {
+      font-size: 1.5rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+    .stat-value.bugs { color: var(--accent); }
+    .stat-value.time { color: var(--accent2); }
+
+    .new-game-btn {
+      padding: 10px 22px;
+      background: var(--accent);
+      border: none;
+      border-radius: 10px;
+      color: white;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: opacity 0.15s, transform 0.1s;
+    }
+    .new-game-btn:hover { opacity: 0.88; transform: translateY(-1px); }
+    .new-game-btn:active { transform: translateY(0); }
+
+    .board-wrap {
+      background: var(--surface);
+      border: 1px solid var(--panel);
+      border-radius: 16px;
+      padding: 20px;
+      box-shadow: var(--shadow);
+      overflow-x: auto;
+      max-width: 100%;
+    }
+
+    #board {
+      display: grid;
+      gap: 3px;
+      user-select: none;
+    }
+
+    .cell {
+      width: 36px;
+      height: 36px;
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.1s, transform 0.08s;
+    }
+
+    /* Hidden — raised / bevelled look */
+    .cell.hidden {
+      background: var(--cell-hidden);
+      border-top: 2px solid var(--cell-border-light);
+      border-left: 2px solid var(--cell-border-light);
+      border-bottom: 2px solid var(--cell-border-dark);
+      border-right: 2px solid var(--cell-border-dark);
+    }
+    .cell.hidden:hover { background: var(--cell-hidden-hover); transform: scale(1.06); }
+
+    /* Chord preview — hidden neighbour looks pushed in */
+    .cell.chord-preview {
+      background: var(--cell-revealed) !important;
+      border: 1px solid rgba(255,255,255,0.06) !important;
+      transform: scale(0.92) !important;
+      transition: none;
+    }
+
+    /* Revealed */
+    .cell.revealed {
+      background: var(--cell-revealed);
+      border: 1px solid rgba(255,255,255,0.04);
+      cursor: default;
+    }
+
+    .cell.flagged { font-size: 1.1rem; }
+
+    .cell.n1 { color: #60a5fa; }
+    .cell.n2 { color: #4ade80; }
+    .cell.n3 { color: #fb923c; }
+    .cell.n4 { color: #818cf8; }
+    .cell.n5 { color: #f87171; }
+    .cell.n6 { color: #34d399; }
+    .cell.n7 { color: #e879f9; }
+    .cell.n8 { color: #fbbf24; }
+
+    .cell.bug-revealed {
+      background: #3b0a0a;
+      border: 1px solid #7f1d1d;
+      font-size: 1.2rem;
+      animation: shake 0.3s ease;
+    }
+
+    .cell.wrong-flag { background: #3b0a0a; font-size: 1.1rem; }
+
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      25%  { transform: translateX(-4px) rotate(-5deg); }
+      75%  { transform: translateX(4px)  rotate( 5deg); }
+    }
+
+    /* ── Overlay ── */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.7);
+      backdrop-filter: blur(4px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s;
+    }
+    .overlay.show { opacity: 1; pointer-events: all; }
+
+    .modal {
+      background: var(--surface);
+      border: 1px solid var(--panel);
+      border-radius: 20px;
+      padding: 40px 48px;
+      text-align: center;
+      box-shadow: 0 8px 40px rgba(0,0,0,0.6);
+      transform: scale(0.9);
+      transition: transform 0.2s;
+    }
+    .overlay.show .modal { transform: scale(1); }
+
+    .modal-icon  { font-size: 4rem; margin-bottom: 12px; }
+    .modal-title { font-size: 2rem; font-weight: 800; margin-bottom: 8px; }
+    .modal-title.win  { color: var(--accent2); }
+    .modal-title.lose { color: var(--accent);  }
+    .modal-sub { color: var(--muted); margin-bottom: 24px; }
+    .modal-btn {
+      padding: 12px 32px;
+      background: var(--accent);
+      border: none;
+      border-radius: 12px;
+      color: white;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: opacity 0.15s;
+    }
+    .modal-btn:hover { opacity: 0.85; }
+
+    /* ── Controls legend ── */
+    .legend {
+      color: var(--muted);
+      font-size: 0.78rem;
+      margin-top: 16px;
+      text-align: center;
+      line-height: 1.8;
+      max-width: 560px;
+    }
+    .legend span { color: var(--text); }
+  </style>
+</head>
+<body>
+
+  <h1>Bug<span>Seeker</span> 🐛</h1>
+  <p class="tagline">Find and flag every bug hiding in the code!</p>
+
+  <div class="panel">
+    <div class="controls-row">
+      <div class="difficulty-btns">
+        <button class="diff-btn active" data-diff="easy">Easy</button>
+        <button class="diff-btn" data-diff="medium">Medium</button>
+        <button class="diff-btn" data-diff="hard">Hard</button>
+      </div>
+      <div class="spacer"></div>
+      <div class="stats">
+        <div class="stat">
+          <span class="stat-label">Bugs</span>
+          <span class="stat-value bugs" id="bug-count">0</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">Time</span>
+          <span class="stat-value time" id="timer">0</span>
+        </div>
+      </div>
+      <button class="new-game-btn" id="new-game">New Game</button>
+    </div>
+  </div>
+
+  <div class="board-wrap">
+    <div id="board"></div>
+  </div>
+
+  <p class="legend">
+    <span>Click</span> reveal &nbsp;·&nbsp;
+    <span>Right-click / Two-finger tap / Shift+click</span> flag 🚩→❓<br>
+    <span>Both mouse buttons / Middle-click</span> on a number = chord reveal neighbours
+  </p>
+
+  <div class="overlay" id="overlay">
+    <div class="modal">
+      <div class="modal-icon"  id="modal-icon"></div>
+      <div class="modal-title" id="modal-title"></div>
+      <p  class="modal-sub"   id="modal-sub"></p>
+      <button class="modal-btn" id="modal-btn">Play Again</button>
+    </div>
+  </div>
+
+  <script>
+    // ── Difficulty presets ──────────────────────────────────────────────────
+    const DIFFICULTIES = {
+      easy:   { rows: 9,  cols: 9,  bugs: 10 },
+      medium: { rows: 16, cols: 16, bugs: 40 },
+      hard:   { rows: 16, cols: 30, bugs: 99 },
+    };
+
+    const CELL_STATES = { HIDDEN: 0, REVEALED: 1, FLAGGED: 2, QUESTION: 3 };
+
+    // ── Game state ──────────────────────────────────────────────────────────
+    let rows, cols, totalBugs;
+    let grid;
+    let gameState;   // 'idle' | 'playing' | 'won' | 'lost'
+    let firstClick;
+    let timerVal, timerInterval;
+    let flagCount;
+    let currentDiff = 'easy';
+
+    // ── Chord state (two-button reveal) ─────────────────────────────────────
+    let chordTarget   = null;   // { r, c } of cell being chorded
+    let chordPreviews = [];     // DOM elements currently showing preview
+    let chordFired    = false;  // suppress the click that follows mouseup
+
+    // ── DOM ─────────────────────────────────────────────────────────────────
+    const boardEl    = document.getElementById('board');
+    const bugCountEl = document.getElementById('bug-count');
+    const timerEl    = document.getElementById('timer');
+    const overlay    = document.getElementById('overlay');
+    const modalIcon  = document.getElementById('modal-icon');
+    const modalTitle = document.getElementById('modal-title');
+    const modalSub   = document.getElementById('modal-sub');
+
+    // ── Init ─────────────────────────────────────────────────────────────────
+    function initGame() {
+      const cfg = DIFFICULTIES[currentDiff];
+      rows = cfg.rows; cols = cfg.cols; totalBugs = cfg.bugs;
+      gameState  = 'idle';
+      firstClick = true;
+      flagCount  = 0;
+      clearInterval(timerInterval);
+      timerVal = 0;
+      timerEl.textContent    = '0';
+      bugCountEl.textContent = totalBugs;
+      cancelChord();
+
+      grid = [];
+      for (let r = 0; r < rows; r++) {
+        grid[r] = [];
+        for (let c = 0; c < cols; c++)
+          grid[r][c] = { bug: false, adj: 0, state: CELL_STATES.HIDDEN };
+      }
+      renderBoard();
+    }
+
+    // ── Bug placement (safe on first click) ──────────────────────────────────
+    function placeBugs(safeR, safeC) {
+      const safe = new Set();
+      for (let dr = -1; dr <= 1; dr++)
+        for (let dc = -1; dc <= 1; dc++) {
+          const nr = safeR + dr, nc = safeC + dc;
+          if (nr >= 0 && nr < rows && nc >= 0 && nc < cols)
+            safe.add(nr * cols + nc);
+        }
+
+      let placed = 0;
+      while (placed < totalBugs) {
+        const idx = Math.floor(Math.random() * rows * cols);
+        if (safe.has(idx)) continue;
+        const r = Math.floor(idx / cols), c = idx % cols;
+        if (grid[r][c].bug) continue;
+        grid[r][c].bug = true;
+        placed++;
+      }
+
+      for (let r = 0; r < rows; r++)
+        for (let c = 0; c < cols; c++) {
+          if (grid[r][c].bug) { grid[r][c].adj = -1; continue; }
+          let n = 0;
+          forNeighbours(r, c, (nr, nc) => { if (grid[nr][nc].bug) n++; });
+          grid[r][c].adj = n;
+        }
+    }
+
+    // ── Neighbour iterator ───────────────────────────────────────────────────
+    function forNeighbours(r, c, fn) {
+      for (let dr = -1; dr <= 1; dr++)
+        for (let dc = -1; dc <= 1; dc++) {
+          if (dr === 0 && dc === 0) continue;
+          const nr = r + dr, nc = c + dc;
+          if (nr >= 0 && nr < rows && nc >= 0 && nc < cols) fn(nr, nc);
+        }
+    }
+
+    // ── Timer ────────────────────────────────────────────────────────────────
+    function startTimer() {
+      clearInterval(timerInterval);
+      timerInterval = setInterval(() => {
+        timerVal++;
+        timerEl.textContent = timerVal;
+      }, 1000);
+    }
+
+    // ── Reveal ───────────────────────────────────────────────────────────────
+    function reveal(r, c) {
+      const cell = grid[r][c];
+      if (cell.state !== CELL_STATES.HIDDEN) return;
+      cell.state = CELL_STATES.REVEALED;
+
+      if (cell.bug) { endGame(false, r, c); return; }
+
+      if (cell.adj === 0)
+        forNeighbours(r, c, (nr, nc) => reveal(nr, nc));
+
+      updateBoard();
+      checkWin();
+    }
+
+    function chordReveal(r, c) {
+      const cell = grid[r][c];
+      if (cell.state !== CELL_STATES.REVEALED || cell.adj <= 0) return;
+      let flags = 0;
+      forNeighbours(r, c, (nr, nc) => {
+        if (grid[nr][nc].state === CELL_STATES.FLAGGED) flags++;
+      });
+      if (flags !== cell.adj) return;
+      forNeighbours(r, c, (nr, nc) => {
+        if (grid[nr][nc].state === CELL_STATES.HIDDEN) reveal(nr, nc);
+      });
+    }
+
+    // ── Win / lose ───────────────────────────────────────────────────────────
+    function checkWin() {
+      for (let r = 0; r < rows; r++)
+        for (let c = 0; c < cols; c++)
+          if (!grid[r][c].bug && grid[r][c].state !== CELL_STATES.REVEALED) return;
+      endGame(true);
+    }
+
+    function endGame(won, bugR, bugC) {
+      gameState = won ? 'won' : 'lost';
+      clearInterval(timerInterval);
+
+      for (let r = 0; r < rows; r++)
+        for (let c = 0; c < cols; c++) {
+          const cell = grid[r][c];
+          if (won) {
+            if (cell.bug) cell.state = CELL_STATES.FLAGGED;
+          } else {
+            if (cell.bug && cell.state === CELL_STATES.HIDDEN)
+              cell.state = CELL_STATES.REVEALED;
+          }
+        }
+      updateBoard();
+
+      if (!won && bugR !== undefined) {
+        const el = cellEl(bugR, bugC);
+        if (el) { el.textContent = '💥'; }
+      }
+
+      setTimeout(() => {
+        if (won) {
+          modalIcon.textContent  = '🎉';
+          modalTitle.textContent = 'All Clear!';
+          modalTitle.className   = 'modal-title win';
+          modalSub.textContent   = `You found all ${totalBugs} bugs in ${timerVal}s!`;
+        } else {
+          modalIcon.textContent  = '🐛';
+          modalTitle.textContent = 'Bug Escaped!';
+          modalTitle.className   = 'modal-title lose';
+          modalSub.textContent   = `A bug bit you after ${timerVal}s. Better luck next time!`;
+        }
+        overlay.classList.add('show');
+      }, won ? 300 : 600);
+    }
+
+    // ── Render ───────────────────────────────────────────────────────────────
+    function cellEl(r, c) {
+      return boardEl.children[r * cols + c] || null;
+    }
+
+    function renderBoard() {
+      boardEl.style.gridTemplateColumns = `repeat(${cols}, 36px)`;
+      boardEl.innerHTML = '';
+      for (let r = 0; r < rows; r++)
+        for (let c = 0; c < cols; c++) {
+          const el = document.createElement('div');
+          el.className    = 'cell hidden';
+          el.dataset.r    = r;
+          el.dataset.c    = c;
+          boardEl.appendChild(el);
+        }
+    }
+
+    function updateBoard() {
+      for (let r = 0; r < rows; r++)
+        for (let c = 0; c < cols; c++) {
+          const cell = grid[r][c];
+          const el   = cellEl(r, c);
+          el.className  = 'cell';
+          el.textContent = '';
+
+          switch (cell.state) {
+            case CELL_STATES.HIDDEN:
+              el.classList.add('hidden');
+              break;
+            case CELL_STATES.FLAGGED:
+              el.classList.add('hidden', 'flagged');
+              if (gameState === 'lost' && !cell.bug) {
+                el.classList.add('wrong-flag');
+                el.textContent = '❌';
+              } else {
+                el.textContent = '🚩';
+              }
+              break;
+            case CELL_STATES.QUESTION:
+              el.classList.add('hidden');
+              el.textContent = '❓';
+              break;
+            case CELL_STATES.REVEALED:
+              if (cell.bug) {
+                el.classList.add('bug-revealed');
+                el.textContent = '🐛';
+              } else {
+                el.classList.add('revealed');
+                if (cell.adj > 0) {
+                  el.classList.add(`n${cell.adj}`);
+                  el.textContent = cell.adj;
+                }
+              }
+              break;
+          }
+        }
+      bugCountEl.textContent = totalBugs - flagCount;
+    }
+
+    // ── Action helpers ───────────────────────────────────────────────────────
+    function doFirstClickSetup(r, c) {
+      if (!firstClick) return;
+      firstClick = false;
+      placeBugs(r, c);
+      gameState = 'playing';
+      startTimer();
+    }
+
+    function doReveal(r, c) {
+      if (gameState === 'won' || gameState === 'lost') return;
+      const cell = grid[r][c];
+      if (cell.state === CELL_STATES.FLAGGED || cell.state === CELL_STATES.QUESTION) return;
+      doFirstClickSetup(r, c);
+      if (cell.state === CELL_STATES.REVEALED) {
+        chordReveal(r, c);
+      } else {
+        reveal(r, c);
+      }
+    }
+
+    function cycleFlag(r, c) {
+      if (gameState === 'won' || gameState === 'lost') return;
+      const cell = grid[r][c];
+      if (cell.state === CELL_STATES.REVEALED) return;
+      if      (cell.state === CELL_STATES.HIDDEN)   { cell.state = CELL_STATES.FLAGGED;   flagCount++; }
+      else if (cell.state === CELL_STATES.FLAGGED)  { cell.state = CELL_STATES.QUESTION;  flagCount--; }
+      else if (cell.state === CELL_STATES.QUESTION) { cell.state = CELL_STATES.HIDDEN; }
+      updateBoard();
+    }
+
+    // ── Chord preview helpers ────────────────────────────────────────────────
+    function showChordPreview(r, c) {
+      clearChordPreviews();
+      if (gameState === 'won' || gameState === 'lost') return;
+      if (!grid[r] || !grid[r][c]) return;
+      const cell = grid[r][c];
+      if (cell.state !== CELL_STATES.REVEALED || cell.adj <= 0) return;
+      forNeighbours(r, c, (nr, nc) => {
+        if (grid[nr][nc].state === CELL_STATES.HIDDEN) {
+          const el = cellEl(nr, nc);
+          if (el) { el.classList.add('chord-preview'); chordPreviews.push(el); }
+        }
+      });
+    }
+
+    function clearChordPreviews() {
+      for (const el of chordPreviews) el.classList.remove('chord-preview');
+      chordPreviews = [];
+    }
+
+    function cancelChord() {
+      clearChordPreviews();
+      chordTarget = null;
+      chordFired  = false;
+    }
+
+    function hitFromEvent(e) {
+      const el = e.target.closest('.cell');
+      if (!el) return null;
+      return { r: +el.dataset.r, c: +el.dataset.c };
+    }
+
+    // ── Mouse events (set up once) ───────────────────────────────────────────
+    //
+    // Two-button chord (classic Minesweeper shortcut):
+    //   • Hold left + right (or right + left) on a numbered revealed cell
+    //   • Neighbours that aren't flagged are shown as "pressed"
+    //   • Release either button → chord reveal fires
+    //
+    // Mac touchpad:
+    //   • Two-finger tap  → contextmenu → flag/cycle (already works natively)
+    //   • Ctrl+click      → contextmenu → flag/cycle (already works natively)
+    //   • Two-finger click while holding one finger → fires both mousedown
+    //     events with e.buttons === 3, so chord works the same way
+
+    boardEl.addEventListener('mousedown', e => {
+      if (gameState === 'won' || gameState === 'lost') return;
+
+      if (e.button === 1) {
+        // Middle button: start chord preview immediately
+        e.preventDefault();
+        const hit = hitFromEvent(e);
+        if (hit) {
+          chordTarget = hit;
+          showChordPreview(hit.r, hit.c);
+        }
+        return;
+      }
+
+      // Left + right both held (e.buttons === 3): enter chord mode
+      if (e.buttons === 3) {
+        const hit = hitFromEvent(e);
+        if (hit) {
+          chordTarget = hit;
+          showChordPreview(hit.r, hit.c);
+        }
+      }
+    });
+
+    // Update chord preview as pointer moves over the board with both buttons held
+    boardEl.addEventListener('mousemove', e => {
+      if (!chordTarget) return;
+      // If both (or middle) button released outside the board, cancel
+      const stillHeld = (e.buttons & 3) || (e.buttons & 4);
+      if (!stillHeld) { cancelChord(); return; }
+      const hit = hitFromEvent(e);
+      if (hit && (hit.r !== chordTarget.r || hit.c !== chordTarget.c)) {
+        chordTarget = hit;
+        showChordPreview(hit.r, hit.c);
+      }
+    });
+
+    boardEl.addEventListener('mouseleave', () => {
+      // Cancel visual preview when leaving the board, but keep chordTarget
+      // so mouseup still fires correctly if pointer re-enters
+      clearChordPreviews();
+    });
+
+    boardEl.addEventListener('mouseup', e => {
+      if (chordTarget) {
+        const { r, c } = chordTarget;
+        cancelChord();
+        chordFired = true;
+        setTimeout(() => { chordFired = false; }, 0);
+        if (gameState !== 'won' && gameState !== 'lost')
+          chordReveal(r, c);
+        return;
+      }
+    });
+
+    // Left click → reveal
+    boardEl.addEventListener('click', e => {
+      if (chordFired) return;          // swallow the click that follows a chord mouseup
+      if (e.shiftKey) return;          // shift is handled via contextmenu path below
+      const hit = hitFromEvent(e);
+      if (!hit) return;
+      doReveal(hit.r, hit.c);
+    });
+
+    // Right-click / two-finger tap / Ctrl+click / Shift+click → flag cycle
+    boardEl.addEventListener('contextmenu', e => {
+      e.preventDefault();
+      if (chordFired) return;
+      if (chordTarget) return;         // mid-chord, don't also flag
+      const hit = hitFromEvent(e);
+      if (!hit) return;
+      cycleFlag(hit.r, hit.c);
+    });
+
+    // Shift+click as an extra flag shortcut (e.g. single-button mice, stylus)
+    boardEl.addEventListener('click', e => {
+      if (!e.shiftKey) return;
+      const hit = hitFromEvent(e);
+      if (!hit) return;
+      cycleFlag(hit.r, hit.c);
+    });
+
+    // ── UI wiring ────────────────────────────────────────────────────────────
+    document.querySelectorAll('.diff-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.diff-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentDiff = btn.dataset.diff;
+        initGame();
+      });
+    });
+
+    document.getElementById('new-game').addEventListener('click', initGame);
+
+    document.getElementById('modal-btn').addEventListener('click', () => {
+      overlay.classList.remove('show');
+      initGame();
+    });
+
+    // ── Start ─────────────────────────────────────────────────────────────────
+    initGame();
+  </script>
+</body>
+</html>
